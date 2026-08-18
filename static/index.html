@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hotel Look — ИИ и бронирование</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      background: #f2f4f8;
+      color: #1f2937;
+      display: flex;
+      justify-content: center;
+      padding: 40px 16px;
+    }
+    .card {
+      background: #fff;
+      border-radius: 14px;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+      padding: 32px;
+      max-width: 640px;
+      width: 100%;
+    }
+    h1 { margin: 0 0 4px; font-size: 26px; }
+    .subtitle { margin: 0 0 24px; color: #6b7280; }
+    .block { margin-bottom: 20px; }
+    .block h2 { font-size: 15px; margin: 0 0 8px; color: #374151; }
+    .status-row { display: flex; align-items: center; gap: 12px; }
+    .status-row span { font-weight: 500; }
+    select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      font-size: 15px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      background: #fff;
+      font-family: inherit;
+    }
+    .status-row select { width: auto; flex: 1; max-width: 240px; }
+    textarea { resize: vertical; margin-top: 8px; }
+    .examples { display: flex; gap: 8px; flex-wrap: wrap; }
+    .example {
+      border: 1px solid #d1d5db;
+      background: #f9fafb;
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 13px;
+      cursor: pointer;
+      color: #374151;
+    }
+    .example:hover { background: #eef2ff; border-color: #818cf8; }
+    .primary {
+      width: 100%;
+      padding: 12px;
+      font-size: 16px;
+      font-weight: 600;
+      color: #fff;
+      background: #4f46e5;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .primary:hover { background: #4338ca; }
+    .primary:disabled { opacity: 0.6; cursor: wait; }
+    .context {
+      margin-top: 20px;
+      font-size: 13px;
+      color: #6b7280;
+      background: #f9fafb;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .answer {
+      margin-top: 16px;
+      border-top: 1px solid #e5e7eb;
+      padding-top: 16px;
+    }
+    .answer h2 { font-size: 15px; margin: 0 0 8px; color: #374151; }
+    .answer-text {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: 10px;
+      padding: 14px 16px;
+      white-space: pre-wrap;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>🏨 Hotel Look</h1>
+    <p class="subtitle">Прототип: ИИ с данными бронирования</p>
+
+    <section class="block">
+      <h2>Статус бронирования</h2>
+      <label class="status-row">
+        <span>Паспорт гостя:</span>
+        <select id="passportStatus">
+          <option value="not_received">Не получен</option>
+          <option value="received">Получен</option>
+        </select>
+      </label>
+    </section>
+
+    <section class="block">
+      <h2>Сообщение гостя</h2>
+      <div class="examples">
+        <button class="example" data-msg="Как мне заселиться?">«Как мне заселиться?»</button>
+        <button class="example" data-msg="Что мне делать дальше?">«Что мне делать дальше?»</button>
+      </div>
+      <textarea id="message" rows="3" placeholder="Введите сообщение гостя…"></textarea>
+    </section>
+
+    <button id="askBtn" class="primary">Получить ответ ИИ</button>
+
+    <section class="context" id="contextBox" hidden>
+      <strong>Контекст, отправленный модели:</strong>
+      <span id="contextText"></span>
+    </section>
+
+    <section class="answer" id="answerBox" hidden>
+      <h2>Ответ ИИ</h2>
+      <div id="answer" class="answer-text"></div>
+    </section>
+  </main>
+
+  <script>
+    const statusSelect = document.getElementById('passportStatus');
+    const messageInput = document.getElementById('message');
+    const askBtn = document.getElementById('askBtn');
+    const contextBox = document.getElementById('contextBox');
+    const contextText = document.getElementById('contextText');
+    const answerBox = document.getElementById('answerBox');
+    const answer = document.getElementById('answer');
+
+    document.querySelectorAll('.example').forEach(btn => {
+      btn.addEventListener('click', () => {
+        messageInput.value = btn.dataset.msg;
+        messageInput.focus();
+      });
+    });
+
+    function statusLabel() {
+      return statusSelect.value === 'received' ? 'получен' : 'не получен';
+    }
+
+    askBtn.addEventListener('click', async () => {
+      const message = messageInput.value.trim();
+      if (!message) {
+        alert('Введите сообщение гостя');
+        return;
+      }
+      const passportReceived = statusSelect.value === 'received';
+
+      contextBox.hidden = false;
+      contextText.textContent = `паспорт: ${statusLabel()} · сообщение гостя: «${message}»`;
+
+      answerBox.hidden = false;
+      answer.textContent = 'Думаю…';
+      askBtn.disabled = true;
+
+      try {
+        const res = await fetch('/api/ai', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, passport_received: passportReceived }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || res.statusText);
+        answer.textContent = data.answer;
+      } catch (err) {
+        answer.textContent = 'Ошибка: ' + err.message;
+      } finally {
+        askBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
